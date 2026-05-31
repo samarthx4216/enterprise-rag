@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Enterprise RAG — Kubernetes SRE</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Syne:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --bg:#070b12;--bg1:#0d1320;--bg2:#111927;--bg3:#16202e;--bg4:#1c2a3a;
+  --border:rgba(255,255,255,.07);--border2:rgba(255,255,255,.12);
+  --text:#e2eaf5;--muted:#5a7090;--muted2:#3d5470;
+  --blue:#4d9fff;--blue2:#2979e8;--green:#3de87a;--orange:#ff9540;
+  --purple:#a78bfa;--red:#f87171;--teal:#22d3ee;--yellow:#fbbf24;
+  --glow-blue:rgba(77,159,255,.15);--glow-green:rgba(61,232,122,.12);
+  --radius:10px;--radius-lg:14px;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;overflow:hidden}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:4px}
+
+#root{display:flex;flex-direction:column;height:100vh}
+.topbar{height:52px;background:var(--bg1);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:16px;flex-shrink:0}
+.main-layout{display:flex;flex:1;overflow:hidden}
+.sidebar{width:230px;background:var(--bg1);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;overflow-y:auto}
+.content-area{flex:1;overflow:hidden;display:flex;flex-direction:column}
+
+.logo-mark{width:28px;height:28px;background:linear-gradient(135deg,var(--blue) 0%,var(--purple) 100%);border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#fff;flex-shrink:0}
+.logo-text{font-size:14px;font-weight:700;color:var(--text)}
+.logo-sub{font-size:10px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.topbar-spacer{flex:1}
+.status-chip{display:flex;align-items:center;gap:6px;font-size:11px;padding:4px 10px;background:rgba(61,232,122,.08);border:1px solid rgba(61,232,122,.2);border-radius:20px;color:var(--green)}
+.pulse{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.model-chip{font-size:10px;padding:4px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:20px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+.free-badge{font-size:9px;padding:3px 8px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.25);border-radius:20px;color:var(--yellow);font-weight:600}
+
+.nav-group{padding:16px 12px 4px}
+.nav-group-label{font-size:9px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted2);padding:0 8px;margin-bottom:6px;font-family:'JetBrains Mono',monospace}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer;transition:all .15s;font-size:12px;color:var(--muted);margin-bottom:2px;border:1px solid transparent}
+.nav-item:hover{background:var(--bg3);color:var(--text)}
+.nav-item.active{background:var(--glow-blue);color:var(--blue);border-color:rgba(77,159,255,.2)}
+.nav-badge{margin-left:auto;font-size:9px;background:var(--bg4);padding:2px 6px;border-radius:10px;color:var(--muted)}
+.nav-item.active .nav-badge{background:rgba(77,159,255,.2);color:var(--blue)}
+
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px}
+.card-sm{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:12px}
+.card-title{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:12px;font-family:'JetBrains Mono',monospace}
+
+.metric-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:20px;flex-shrink:0}
+.metric-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px;position:relative;overflow:hidden}
+.metric-label{font-size:10px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;font-family:'JetBrains Mono',monospace;margin-bottom:8px}
+.metric-val{font-size:28px;font-weight:700;font-family:'JetBrains Mono',monospace;line-height:1}
+.metric-sub{font-size:11px;color:var(--muted);margin-top:6px}
+.metric-accent{position:absolute;bottom:0;left:0;right:0;height:2px}
+
+.page{height:100%;overflow-y:auto;padding:20px}
+.page-title{font-size:18px;font-weight:700;margin-bottom:4px}
+.page-sub{font-size:12px;color:var(--muted);margin-bottom:20px}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:16px}
+
+.chat-layout{display:flex;flex-direction:column;height:100%}
+.chat-messages{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:16px}
+.chat-input-area{padding:16px 20px;background:var(--bg1);border-top:1px solid var(--border);flex-shrink:0}
+
+.msg-row{display:flex;gap:12px;align-items:flex-start}
+.msg-row.user{flex-direction:row-reverse}
+.msg-avatar{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.msg-avatar.user-av{background:linear-gradient(135deg,var(--blue),var(--purple));color:#fff}
+.msg-avatar.ai-av{background:linear-gradient(135deg,var(--green),var(--teal));color:#070b12}
+.msg-body{max-width:75%}
+.msg-meta{font-size:10px;color:var(--muted);margin-bottom:4px;font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:8px}
+.msg-row.user .msg-meta{flex-direction:row-reverse}
+.msg-bubble{padding:12px 16px;border-radius:12px;font-size:13px;line-height:1.7;border:1px solid var(--border)}
+.msg-bubble.user{background:var(--bg3);border-color:rgba(77,159,255,.2)}
+.msg-bubble.ai{background:var(--bg2)}
+.msg-bubble.thinking{background:var(--bg2);border-color:rgba(255,149,64,.2);color:var(--orange);font-size:12px;font-style:italic;font-family:'JetBrains Mono',monospace}
+.msg-bubble pre{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;margin:8px 0;overflow-x:auto;font-size:11px;font-family:'JetBrains Mono',monospace}
+.msg-bubble code{font-family:'JetBrains Mono',monospace;font-size:11px;background:var(--bg);padding:1px 5px;border-radius:4px;color:var(--teal)}
+
+.route-tag{font-size:9px;padding:2px 7px;border-radius:10px;font-family:'JetBrains Mono',monospace;font-weight:600;text-transform:uppercase}
+.route-rag{background:rgba(77,159,255,.15);color:var(--blue);border:1px solid rgba(77,159,255,.25)}
+.route-sql{background:rgba(167,139,250,.15);color:var(--purple);border:1px solid rgba(167,139,250,.25)}
+.route-hybrid{background:rgba(61,232,122,.12);color:var(--green);border:1px solid rgba(61,232,122,.22)}
+
+.score-badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;padding:2px 8px;border-radius:6px;font-family:'JetBrains Mono',monospace}
+.score-good{background:rgba(61,232,122,.1);color:var(--green);border:1px solid rgba(61,232,122,.2)}
+.score-warn{background:rgba(251,191,36,.1);color:var(--yellow);border:1px solid rgba(251,191,36,.2)}
+
+.chat-input-row{display:flex;gap:10px;align-items:flex-end}
+.chat-textarea{flex:1;background:var(--bg3);border:1px solid var(--border2);border-radius:10px;padding:11px 14px;font-size:13px;color:var(--text);font-family:'Syne',sans-serif;resize:none;outline:none;min-height:44px;max-height:120px;line-height:1.5}
+.chat-textarea:focus{border-color:rgba(77,159,255,.4)}
+.send-btn{width:44px;height:44px;background:linear-gradient(135deg,var(--blue2),var(--blue));border:none;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .15s}
+.send-btn:hover{transform:scale(1.05)}
+.send-btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.quick-btns{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.quick-btn{font-size:11px;padding:5px 12px;background:var(--bg3);border:1px solid var(--border);border-radius:20px;cursor:pointer;color:var(--muted);transition:all .15s;font-family:'JetBrains Mono',monospace}
+.quick-btn:hover{border-color:rgba(77,159,255,.3);color:var(--blue)}
+
+.pipeline-steps{display:flex;flex-direction:column;gap:4px;margin-top:10px}
+.step-row{display:flex;align-items:center;gap:8px;font-size:10px;font-family:'JetBrains Mono',monospace;padding:4px 8px;border-radius:5px;background:var(--bg)}
+.step-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.step-name{color:var(--muted);flex:1}
+.step-detail{color:var(--muted2);font-size:9px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.sources-toggle{font-size:10px;color:var(--muted);cursor:pointer;margin-top:8px;display:flex;align-items:center;gap:4px;font-family:'JetBrains Mono',monospace}
+.sources-toggle:hover{color:var(--blue)}
+.source-item{padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;margin-top:4px}
+
+.bar-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.bar-label{font-size:11px;color:var(--muted);width:80px;flex-shrink:0;font-family:'JetBrains Mono',monospace}
+.bar-track{flex:1;height:5px;background:var(--bg4);border-radius:3px;overflow:hidden}
+.bar-fill{height:100%;border-radius:3px;transition:width .8s}
+.bar-val{font-size:11px;color:var(--text);width:36px;text-align:right;font-family:'JetBrains Mono',monospace}
+
+.pv-step{display:flex;flex-direction:column;align-items:center;flex-shrink:0}
+.pv-box{padding:7px 12px;border-radius:7px;font-size:10px;font-weight:600;font-family:'JetBrains Mono',monospace;border:1px solid;white-space:nowrap;min-width:72px;text-align:center;transition:all .2s}
+.pv-box:hover{filter:brightness(1.2);transform:translateY(-1px)}
+.pv-sub{font-size:9px;color:var(--muted);margin-top:5px;text-align:center;max-width:80px;line-height:1.3}
+.pv-arrow{color:var(--muted2);margin:0 4px;margin-bottom:20px;font-size:14px;flex-shrink:0}
+.pipeline-viz{display:flex;align-items:center;overflow-x:auto;padding:8px 0 12px}
+
+.layer-row{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border)}
+.layer-num{font-size:10px;color:var(--muted2);width:28px;font-family:'JetBrains Mono',monospace;flex-shrink:0}
+.layer-status{font-size:9px;padding:2px 8px;border-radius:10px;font-family:'JetBrains Mono',monospace;font-weight:600;flex-shrink:0}
+.ls-active{background:rgba(61,232,122,.1);color:var(--green);border:1px solid rgba(61,232,122,.2)}
+
+.cache-tier{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg3);border-radius:8px;margin-bottom:8px;border:1px solid var(--border)}
+.ct-color{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.ct-name{font-size:12px;font-weight:600;flex:1}
+.ct-ttl{font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+.ct-hits{font-size:12px;color:var(--green);font-family:'JetBrains Mono',monospace;font-weight:600;margin-left:auto}
+
+.health-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px}
+.health-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.health-ok{background:var(--green);box-shadow:0 0 6px rgba(61,232,122,.4)}
+.health-bad{background:var(--red)}
+
+.log-entry{display:flex;gap:10px;align-items:flex-start;padding:5px 10px;border-bottom:1px solid rgba(255,255,255,.03);font-family:'JetBrains Mono',monospace;font-size:10px}
+.log-time{color:var(--muted2);flex-shrink:0;width:62px}
+.log-tag{font-size:9px;padding:1px 6px;border-radius:4px;flex-shrink:0;font-weight:700;min-width:40px;text-align:center}
+.tag-rag{background:rgba(77,159,255,.2);color:var(--blue)}
+.tag-sql{background:rgba(167,139,250,.2);color:var(--purple)}
+.tag-sec{background:rgba(255,149,64,.2);color:var(--orange)}
+.tag-ok{background:rgba(61,232,122,.2);color:var(--green)}
+.tag-warn{background:rgba(248,113,113,.2);color:var(--red)}
+.log-msg{color:var(--muted);line-height:1.4;flex:1}
+
+.modal-overlay{position:fixed;inset:0;background:rgba(7,11,18,.8);display:flex;align-items:center;justify-content:center;z-index:100;backdrop-filter:blur(4px)}
+.modal{background:var(--bg2);border:1px solid var(--border2);border-radius:16px;padding:24px;max-width:520px;width:90%}
+.sql-preview{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--teal);line-height:1.7;margin-bottom:20px;white-space:pre-wrap}
+
+.spinner{width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.fade-in{animation:fadeIn .3s ease}
+
+input,textarea{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:12px;color:var(--text);font-family:'Syne',sans-serif;outline:none;width:100%}
+input:focus,textarea:focus{border-color:rgba(77,159,255,.4)}
+.btn{padding:8px 16px;border-radius:8px;font-size:12px;cursor:pointer;border:none;font-family:'Syne',sans-serif;font-weight:600;transition:all .15s}
+.btn-primary{background:linear-gradient(135deg,var(--blue2),var(--blue));color:#fff}
+.btn-ghost{background:var(--bg3);color:var(--muted);border:1px solid var(--border)}
+.btn-success{background:rgba(61,232,122,.12);color:var(--green);border:1px solid rgba(61,232,122,.25)}
+.mono{font-family:'JetBrains Mono',monospace}
+.mt-12{margin-top:12px}
+.flex{display:flex}.items-center{align-items:center}.justify-between{justify-content:space-between}
+.gap-8{gap:8px}.gap-12{gap:12px}
+.text-blue{color:var(--blue)}.text-green{color:var(--green)}.text-orange{color:var(--orange)}.text-purple{color:var(--purple)}.text-teal{color:var(--teal)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script>
+const { useState, useEffect, useRef, useCallback } = React;
+
+const API = 'http://localhost:8000';
+
+async function apiQuery(query) {
+  const res = await fetch(`${API}/query`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, user_id: 'demo' }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function apiMetrics() {
+  try { return await (await fetch(`${API}/metrics`)).json(); } catch { return null; }
+}
+
+async function apiHealth() {
+  try { return await (await fetch(`${API}/health`)).json(); } catch { return null; }
+}
+
+async function apiCacheStats() {
+  try { return await (await fetch(`${API}/cache/stats`)).json(); } catch { return null; }
+}
+
+async function apiIngest(texts, source) {
+  const res = await fetch(`${API}/ingest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ texts: texts.split('\n').filter(t => t.trim()), source }),
+  });
+  return res.json();
+}
+
+function renderMarkdown(text) {
+  if (!text) return '';
+  return text
+    .replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/^- (.*$)/gm, '<span style="display:block;padding-left:12px">• $1</span>')
+    .replace(/\n/g, '<br/>');
+}
+
+function ScoreChip({ label, score }) {
+  if (score == null) return null;
+  const pct = Math.round(score * 100);
+  const cls = pct >= 80 ? 'score-good' : 'score-warn';
+  return React.createElement('span', { className: `score-badge ${cls}` }, `${label}: ${pct}%`);
+}
+
+function PipelineStepsView({ steps }) {
+  const [open, setOpen] = useState(false);
+  if (!steps?.length) return null;
+  return React.createElement('div', { className: 'mt-12' },
+    React.createElement('div', { className: 'sources-toggle', onClick: () => setOpen(o => !o) },
+      open ? '▲' : '▼', ` Pipeline steps (${steps.length})`
+    ),
+    open && React.createElement('div', { className: 'pipeline-steps' },
+      steps.map((s, i) => {
+        const dotColor = s.status === 'done' || s.status === 'pass' ? 'var(--green)' :
+          s.status === 'cached' ? 'var(--teal)' :
+          s.status === 'blocked' || s.status === 'error' ? 'var(--red)' :
+          s.status === 'fallback' ? 'var(--yellow)' : 'var(--muted)';
+        return React.createElement('div', { key: i, className: 'step-row' },
+          React.createElement('div', { className: 'step-dot', style: { background: dotColor } }),
+          React.createElement('span', { className: 'step-name' }, s.name),
+          React.createElement('span', { style: { color: dotColor, fontSize: 10 } }, s.status),
+          s.detail && React.createElement('span', { className: 'step-detail', title: s.detail }, s.detail),
+        );
+      })
+    )
+  );
+}
+
+function SourcesView({ sources }) {
+  const [open, setOpen] = useState(false);
+  if (!sources?.length) return null;
+  return React.createElement('div', { className: 'mt-12' },
+    React.createElement('div', { className: 'sources-toggle', onClick: () => setOpen(o => !o) },
+      open ? '▲' : '▼', ` ${sources.length} sources`
+    ),
+    open && sources.map((s, i) =>
+      React.createElement('div', { key: i, className: 'source-item' },
+        React.createElement('div', { style: { display:'flex', gap:8, marginBottom:4 } },
+          React.createElement('span', { style: { color:'var(--blue)', fontFamily:'JetBrains Mono', fontSize:10 } }, s.source),
+          React.createElement('span', { style: { color:'var(--muted)', fontSize:10 } }, `score: ${s.score?.toFixed?.(3)}`),
+        ),
+        React.createElement('div', { style: { color:'var(--muted)', fontSize:11, lineHeight:1.5 } }, s.content?.substring(0,200) + '...')
+      )
+    )
+  );
+}
+
+function HITLModal({ data, onApprove, onReject }) {
+  return React.createElement('div', { className: 'modal-overlay' },
+    React.createElement('div', { className: 'modal fade-in' },
+      React.createElement('div', { style: { fontSize:16, fontWeight:700, marginBottom:4 } }, '⚠ SQL Approval Required'),
+      React.createElement('div', { style: { fontSize:12, color:'var(--muted)', marginBottom:16 } }, 'Human-in-the-loop review before execution'),
+      React.createElement('div', { style: { fontSize:11, color:'var(--muted)', marginBottom:8 } }, 'Query: ', React.createElement('span', { style:{color:'var(--text)'} }, data.query)),
+      React.createElement('div', { className: 'sql-preview' }, data.sql || 'SQL pending...'),
+      React.createElement('div', { style: { fontSize:11, color:'var(--orange)', padding:'8px 12px', background:'rgba(255,149,64,.08)', borderRadius:6, marginBottom:16, border:'1px solid rgba(255,149,64,.15)' } },
+        '⚠ Only SELECT queries allowed. Will execute against production database.'
+      ),
+      React.createElement('div', { style: { display:'flex', gap:10, justifyContent:'flex-end' } },
+        React.createElement('button', { className:'btn btn-ghost', onClick: onReject }, 'Reject'),
+        React.createElement('button', { className:'btn btn-success', onClick: onApprove }, '✓ Approve & Execute'),
+      )
+    )
+  );
+}
+
+const QUICK_QUERIES = [
+  { label: 'CrashLoopBackOff', q: 'My pod is in CrashLoopBackOff, how to fix?' },
+  { label: 'Pod count SQL', q: 'How many pods are running in each namespace?' },
+  { label: 'HPA setup', q: 'How to set up Horizontal Pod Autoscaler?' },
+  { label: 'Critical incidents', q: 'List all unresolved critical incidents' },
+  { label: 'OOMKilled fix', q: 'A pod was OOMKilled, what does this mean?' },
+  { label: 'RBAC setup', q: 'How to configure RBAC for read-only access?' },
+];
+
+function ChatPage() {
+  const [messages, setMessages] = useState([{
+    id: 0, role: 'ai',
+    text: '**Enterprise RAG Online**\n\nKubernetes SRE Assistant ready.\n\n- **RAG**: Answers from K8s documentation\n- **SQL**: Query data from database\n- **Hybrid**: Combines both sources\n\nAsk me anything!',
+    route: null, steps: [], sources: [], selfRagScore: null, cragScore: null,
+  }]);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [hitl, setHitl] = useState(null);
+  const bottomRef = useRef(null);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+
+  const sendMessage = useCallback(async (queryText) => {
+    const q = queryText || input.trim();
+    if (!q || loading) return;
+    setInput('');
+    setLoading(true);
+
+    const thinkId = Date.now() + 1;
+    setMessages(m => [...m,
+      { id: Date.now(), role: 'user', text: q },
+      { id: thinkId, role: 'thinking', text: 'Running pipeline... Fetching answer from Groq...' }
+    ]);
+
+    try {
+      const result = await apiQuery(q);
+      setMessages(m => m.filter(x => x.id !== thinkId).concat({
+        id: Date.now(), role: 'ai',
+        text: result.answer,
+        route: result.route,
+        steps: result.pipeline_steps,
+        sources: result.sources,
+        selfRagScore: result.self_rag_score,
+        cragScore: result.crag_score,
+        cached: result.cached,
+        latencyMs: Math.round(result.latency_ms),
+        queryId: result.query_id,
+      }));
+      if (result.sql_pending) {
+        setHitl({ queryId: result.query_id, query: q, sql: 'SQL approval pending' });
+      }
+    } catch (e) {
+      setMessages(m => m.filter(x => x.id !== thinkId).concat({
+        id: Date.now(), role: 'error',
+        text: `Error: ${e.message}\n\nStart backend: uvicorn app.main:app --reload`,
+      }));
+    }
+    setLoading(false);
+  }, [input, loading]);
+
+  return React.createElement('div', { className: 'chat-layout' },
+    hitl && React.createElement(HITLModal, {
+      data: hitl,
+      onApprove: () => { setHitl(null); sendMessage(`Execute approved SQL: ${hitl.query}`); },
+      onReject: () => setHitl(null),
+    }),
+    React.createElement('div', { className: 'chat-messages' },
+      ...messages.map(msg => {
+        if (msg.role === 'user') return React.createElement('div', { key: msg.id, className: 'msg-row user fade-in' },
+          React.createElement('div', { className: 'msg-avatar user-av' }, 'U'),
+          React.createElement('div', { className: 'msg-body' },
+            React.createElement('div', { className: 'msg-meta' }, 'You'),
+            React.createElement('div', { className: 'msg-bubble user' }, msg.text),
+          )
+        );
+        if (msg.role === 'thinking') return React.createElement('div', { key: msg.id, className: 'msg-row fade-in' },
+          React.createElement('div', { className: 'msg-avatar ai-av' }, 'AI'),
+          React.createElement('div', { className: 'msg-body' },
+            React.createElement('div', { className: 'msg-meta' },
+              React.createElement('div', { className: 'spinner' }), 'Processing...'
+            ),
+            React.createElement('div', { className: 'msg-bubble thinking' }, msg.text),
+          )
+        );
+        if (msg.role === 'error') return React.createElement('div', { key: msg.id, className: 'msg-row fade-in' },
+          React.createElement('div', { className: 'msg-avatar', style:{background:'rgba(248,113,113,.2)',color:'var(--red)',borderRadius:8,width:30,height:30,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0} }, '!'),
+          React.createElement('div', { className: 'msg-body' },
+            React.createElement('div', { className: 'msg-bubble', style:{borderColor:'rgba(248,113,113,.3)',color:'var(--red)'} }, msg.text),
+          )
+        );
+        return React.createElement('div', { key: msg.id, className: 'msg-row fade-in' },
+          React.createElement('div', { className: 'msg-avatar ai-av' }, 'AI'),
+          React.createElement('div', { className: 'msg-body', style:{maxWidth:'80%'} },
+            React.createElement('div', { className: 'msg-meta' },
+              'Enterprise RAG',
+              msg.route && React.createElement('span', { className:`route-tag route-${msg.route}` }, msg.route),
+              msg.cached && React.createElement('span', { className:'route-tag', style:{background:'rgba(34,211,238,.1)',color:'var(--teal)',border:'1px solid rgba(34,211,238,.2)'} }, 'cached'),
+              msg.latencyMs > 0 && React.createElement('span', { style:{color:'var(--muted2)',fontSize:9} }, `${msg.latencyMs}ms`),
+            ),
+            React.createElement('div', { className:'msg-bubble ai', dangerouslySetInnerHTML:{__html: renderMarkdown(msg.text)} }),
+            msg.selfRagScore != null && React.createElement('div', { className:'flex gap-8 mt-12' },
+              React.createElement(ScoreChip, { label:'Self-RAG', score:msg.selfRagScore }),
+              msg.cragScore != null && React.createElement(ScoreChip, { label:'CRAG', score:msg.cragScore }),
+            ),
+            React.createElement(PipelineStepsView, { steps: msg.steps }),
+            React.createElement(SourcesView, { sources: msg.sources }),
+          )
+        );
+      }),
+      React.createElement('div', { ref: bottomRef })
+    ),
+    React.createElement('div', { className: 'chat-input-area' },
+      React.createElement('div', { className: 'quick-btns' },
+        QUICK_QUERIES.map(q => React.createElement('button', {
+          key: q.label, className: 'quick-btn',
+          onClick: () => sendMessage(q.q)
+        }, q.label))
+      ),
+      React.createElement('div', { className: 'chat-input-row' },
+        React.createElement('textarea', {
+          className: 'chat-textarea', value: input,
+          onChange: e => setInput(e.target.value),
+          onKeyDown: e => { if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } },
+          placeholder: 'Ask about Kubernetes operations... (Press Enter to send)',
+          rows: 1,
+        }),
+        React.createElement('button', {
+          className: 'send-btn',
+          onClick: () => sendMessage(),
+          disabled: loading || !input.trim()
+        }, loading
+          ? React.createElement('div', { className: 'spinner' })
+          : React.createElement('svg', {viewBox:'0 0 24 24',fill:'none',stroke:'white',strokeWidth:2,width:18,height:18},
+              React.createElement('line',{x1:22,y1:2,x2:11,y2:13}),
+              React.createElement('polygon',{points:'22 2 15 22 11 13 2 9 22 2'})
+            )
+        ),
+      )
+    )
+  );
+}
+
+const RAG_STEPS = [
+  {name:'HyDE',sub:'3 hypotheticals',color:'var(--blue)',border:'rgba(77,159,255,.3)',bg:'rgba(77,159,255,.12)'},
+  {name:'Embed',sub:'MiniLM local free',color:'var(--blue)',border:'rgba(77,159,255,.2)',bg:'rgba(77,159,255,.07)'},
+  {name:'Hybrid',sub:'Dense + BM25',color:'var(--teal)',border:'rgba(34,211,238,.3)',bg:'rgba(34,211,238,.1)'},
+  {name:'RRF',sub:'Rank Fusion k=60',color:'var(--teal)',border:'rgba(34,211,238,.2)',bg:'rgba(34,211,238,.07)'},
+  {name:'Rerank',sub:'cross-encoder local',color:'var(--purple)',border:'rgba(167,139,250,.3)',bg:'rgba(167,139,250,.1)'},
+  {name:'CRAG',sub:'score<0.7→web',color:'var(--orange)',border:'rgba(255,149,64,.3)',bg:'rgba(255,149,64,.1)'},
+  {name:'LLM',sub:'Groq free tier',color:'var(--green)',border:'rgba(61,232,122,.3)',bg:'rgba(61,232,122,.1)'},
+  {name:'Self-RAG',sub:'score<0.8→regen',color:'var(--green)',border:'rgba(61,232,122,.2)',bg:'rgba(61,232,122,.06)'},
+];
+
+const SQL_STEPS = [
+  {name:'Gen SQL',sub:'schema-aware',color:'var(--purple)',border:'rgba(167,139,250,.3)',bg:'rgba(167,139,250,.12)'},
+  {name:'Validate',sub:'SELECT-only',color:'var(--purple)',border:'rgba(167,139,250,.2)',bg:'rgba(167,139,250,.07)'},
+  {name:'HITL',sub:'human approval',color:'var(--orange)',border:'rgba(255,149,64,.4)',bg:'rgba(255,149,64,.15)'},
+  {name:'Execute',sub:'Postgres SELECT',color:'var(--purple)',border:'rgba(167,139,250,.2)',bg:'rgba(167,139,250,.07)'},
+  {name:'Format',sub:'Groq summarize',color:'var(--green)',border:'rgba(61,232,122,.3)',bg:'rgba(61,232,122,.1)'},
+];
+
+function PipelineFlow({ steps }) {
+  return React.createElement('div', { className: 'pipeline-viz' },
+    steps.map((s, i) => [
+      React.createElement('div', { key:`s${i}`, className:'pv-step' },
+        React.createElement('div', { className:'pv-box', style:{color:s.color,borderColor:s.border,background:s.bg} }, s.name),
+        React.createElement('div', { className:'pv-sub' }, s.sub),
+      ),
+      i < steps.length-1 && React.createElement('div', { key:`a${i}`, className:'pv-arrow' }, '→'),
+    ]).flat().filter(Boolean)
+  );
+}
+
+function PipelinePage() {
+  return React.createElement('div', { className: 'page' },
+    React.createElement('div', { className:'page-title' }, 'LangGraph Pipeline'),
+    React.createElement('div', { className:'page-sub' }, 'HyDE → Hybrid → RRF → Rerank → CRAG → Self-RAG + Text2SQL'),
+    React.createElement('div', { className:'card', style:{marginBottom:16} },
+      React.createElement('div', { className:'card-title' }, 'RAG / Hybrid Pipeline'),
+      React.createElement(PipelineFlow, { steps: RAG_STEPS }),
+    ),
+    React.createElement('div', { className:'card', style:{marginBottom:16} },
+      React.createElement('div', { className:'card-title' }, 'Text2SQL Pipeline'),
+      React.createElement(PipelineFlow, { steps: SQL_STEPS }),
+    ),
+    React.createElement('div', { className:'card' },
+      React.createElement('div', { className:'card-title' }, 'Free Stack Replacements'),
+      React.createElement('div', { style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10} },
+        [
+          {from:'gpt-4o',to:'Groq llama-3.3-70b',note:'FREE 6000 req/day'},
+          {from:'OpenAI Embeddings',to:'all-MiniLM-L6-v2 local',note:'FREE unlimited'},
+          {from:'Voyage Reranker',to:'ms-marco local',note:'FREE unlimited'},
+          {from:'Upstash paid',to:'Redis Docker local',note:'FREE unlimited'},
+        ].map(s => React.createElement('div', { key:s.from, style:{background:'var(--bg3)',borderRadius:8,padding:'10px 12px',border:'1px solid var(--border)'} },
+          React.createElement('div', { style:{fontSize:10,color:'var(--red)',textDecoration:'line-through',marginBottom:4} }, s.from),
+          React.createElement('div', { style:{fontSize:11,color:'var(--green)',fontWeight:600,marginBottom:3} }, '→ '+s.to),
+          React.createElement('div', { style:{fontSize:10,color:'var(--muted)'} }, s.note),
+        ))
+      )
+    )
+  );
+}
+
+const LAYERS = [
+  {id:'L1',name:'Pydantic + Regex',sub:'Injection pattern blocking',side:'input'},
+  {id:'L4a',name:'JWT Auth',sub:'Token validation',side:'input'},
+  {id:'L4b',name:'Rate Limit',sub:'20 req/min per user',side:'input'},
+  {id:'L6',name:'Token Budget',sub:'100k tokens/day',side:'input'},
+  {id:'L5',name:'Input Restructure',sub:'512 token truncation',side:'input'},
+  {id:'L7a',name:'PII Redaction',sub:'Email, phone, SSN masking',side:'input'},
+  {id:'L8',name:'Spotlighting',sub:'XML context wrapping',side:'rag'},
+  {id:'L7b',name:'Output Moderation',sub:'Post-generation safety',side:'output'},
+  {id:'L9',name:'Schema Validation',sub:'Pydantic output check',side:'output'},
+];
+
+function SecurityPage() {
+  return React.createElement('div', { className: 'page' },
+    React.createElement('div', { className:'page-title' }, '9-Layer Guardrails'),
+    React.createElement('div', { className:'page-sub' }, 'Input → RAG → Output security pipeline'),
+    React.createElement('div', { className:'grid-2' },
+      React.createElement('div', { className:'card' },
+        React.createElement('div', { className:'card-title' }, 'Input Pipeline'),
+        LAYERS.filter(l=>l.side==='input').map(l =>
+          React.createElement('div', { key:l.id, className:'layer-row' },
+            React.createElement('div', { className:'layer-num' }, l.id),
+            React.createElement('div', { style:{flex:1} },
+              React.createElement('div', { style:{fontSize:12,fontWeight:600} }, l.name),
+              React.createElement('div', { style:{fontSize:10,color:'var(--muted)'} }, l.sub),
+            ),
+            React.createElement('div', { className:'layer-status ls-active' }, 'ACTIVE'),
+          )
+        )
+      ),
+      React.createElement('div', null,
+        React.createElement('div', { className:'card', style:{marginBottom:16} },
+          React.createElement('div', { className:'card-title' }, 'RAG + Output Pipeline'),
+          LAYERS.filter(l=>l.side==='rag'||l.side==='output').map(l =>
+            React.createElement('div', { key:l.id, className:'layer-row' },
+              React.createElement('div', { className:'layer-num' }, l.id),
+              React.createElement('div', { style:{flex:1} },
+                React.createElement('div', { style:{fontSize:12,fontWeight:600} }, l.name),
+                React.createElement('div', { style:{fontSize:10,color:'var(--muted)'} }, l.sub),
+              ),
+              React.createElement('div', { className:'layer-status ls-active' }, 'ACTIVE'),
+            )
+          )
+        ),
+        React.createElement('div', { className:'card' },
+          React.createElement('div', { className:'card-title' }, 'SQL Guardrails'),
+          React.createElement('div', { style:{fontSize:12,color:'var(--muted)',lineHeight:1.8} },
+            React.createElement('div', null, '✓ SELECT-only enforcement'),
+            React.createElement('div', null, '✓ DROP / DELETE blocked'),
+            React.createElement('div', null, '✓ Human approval required'),
+            React.createElement('div', null, '✓ Results cached 15 min'),
+          )
+        )
+      )
+    )
+  );
+}
+
+const CACHE_TIERS = [
+  {name:'Embedding',ttl:'7 days',color:'var(--blue)',hits:342},
+  {name:'Intent Router',ttl:'24 hours',color:'var(--purple)',hits:198},
+  {name:'SQL Gen',ttl:'15 minutes',color:'var(--orange)',hits:87},
+  {name:'SQL Result',ttl:'15 minutes',color:'var(--yellow)',hits:124},
+  {name:'RAG Answer',ttl:'1 hour',color:'var(--green)',hits:161},
+];
+
+function CachePage() {
+  const [stats, setStats] = useState(null);
+  useEffect(() => { apiCacheStats().then(s => s && setStats(s)); }, []);
+  return React.createElement('div', { className: 'page' },
+    React.createElement('div', { className:'page-title' }, '5-Tier Redis Cache'),
+    React.createElement('div', { className:'page-sub' }, 'SHA-256 keyed · Wraps every expensive LLM/DB call'),
+    stats && React.createElement('div', { className:'grid-3', style:{marginBottom:16} },
+      [
+        {label:'Hit Rate',val:`${stats.hit_rate}%`,color:'var(--teal)'},
+        {label:'Total Hits',val:stats.hits,color:'var(--green)'},
+        {label:'Misses',val:stats.misses,color:'var(--orange)'},
+      ].map(c => React.createElement('div', { key:c.label, className:'card-sm' },
+        React.createElement('div', { className:'card-title' }, c.label),
+        React.createElement('div', { className:'mono', style:{fontSize:24,fontWeight:700,color:c.color} }, c.val),
+      ))
+    ),
+    React.createElement('div', { className:'card' },
+      React.createElement('div', { className:'card-title' }, 'Cache Tiers'),
+      CACHE_TIERS.map(t => React.createElement('div', { key:t.name, className:'cache-tier' },
+        React.createElement('div', { className:'ct-color', style:{background:t.color} }),
+        React.createElement('div', { style:{flex:1} },
+          React.createElement('div', { className:'ct-name' }, t.name),
+          React.createElement('div', { className:'ct-ttl' }, `TTL: ${t.ttl}`),
+        ),
+        React.createElement('div', { className:'ct-hits' },
+          `${stats?.by_tier?.[t.name.toLowerCase().replace(' ','')] ?.hits ?? t.hits} hits`
+        ),
+      ))
+    )
+  );
+}
+
+function MetricsPage() {
+  const [data, setData] = useState(null);
+  useEffect(() => { apiMetrics().then(d => d && setData(d)); }, []);
+  if (!data) return React.createElement('div', { className:'page' },
+    React.createElement('div', { style:{color:'var(--muted)',marginTop:40,textAlign:'center'} }, 'Loading metrics...')
+  );
+  const total = Object.values(data.route_distribution).reduce((a,b)=>a+b,0);
+  return React.createElement('div', { className: 'page' },
+    React.createElement('div', { className:'page-title' }, 'Analytics'),
+    React.createElement('div', { className:'page-sub' }, 'Real-time pipeline performance'),
+    React.createElement('div', { className:'grid-2', style:{marginBottom:16} },
+      React.createElement('div', { className:'card' },
+        React.createElement('div', { className:'card-title' }, 'Route Distribution'),
+        Object.entries(data.route_distribution).map(([route,count]) =>
+          React.createElement('div', { key:route, className:'bar-row' },
+            React.createElement('div', { className:'bar-label' }, route),
+            React.createElement('div', { className:'bar-track' },
+              React.createElement('div', { className:'bar-fill', style:{
+                width: total ? `${(count/total)*100}%` : '0%',
+                background: route==='rag'?'var(--blue)':route==='sql'?'var(--purple)':'var(--green)',
+              }})
+            ),
+            React.createElement('div', { className:'bar-val' }, count),
+          )
+        )
+      ),
+      React.createElement('div', { className:'card' },
+        React.createElement('div', { className:'card-title' }, 'Performance Stats'),
+        React.createElement('div', { style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10} },
+          [
+            {label:'Total Queries',val:data.total_queries,color:'var(--blue)'},
+            {label:'Avg Latency',val:`${data.avg_latency_ms}ms`,color:'var(--green)'},
+            {label:'Cache Hits',val:data.cache_hits,color:'var(--teal)'},
+            {label:'Blocked',val:data.guardrail_blocks,color:'var(--orange)'},
+          ].map(c => React.createElement('div', { key:c.label, className:'card-sm' },
+            React.createElement('div', { className:'card-title' }, c.label),
+            React.createElement('div', { className:'mono', style:{fontSize:20,fontWeight:700,color:c.color} }, c.val),
+          ))
+        )
+      )
+    )
+  );
+}
+
+function HealthPage() {
+  const [health, setHealth] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const refresh = () => { setLoading(true); apiHealth().then(h => { setHealth(h); setLoading(false); }); };
+  useEffect(refresh, []);
+  return React.createElement('div', { className: 'page' },
+    React.createElement('div', { className:'flex items-center justify-between', style:{marginBottom:16} },
+      React.createElement('div', null,
+        React.createElement('div', { className:'page-title' }, 'System Health'),
+        React.createElement('div', { className:'page-sub', style:{margin:0} }, 'Infrastructure connectivity status'),
+      ),
+      React.createElement('button', { className:'btn btn-ghost', onClick:refresh, style:{fontSize:11} }, '⟳ Refresh'),
+    ),
+    React.createElement('div', { className:'card' },
+      loading
+        ? React.createElement('div', { style:{display:'flex',alignItems:'center',gap:8,color:'var(--muted)',fontSize:12} },
+            React.createElement('div', { className:'spinner' }), 'Checking services...')
+        : health
+          ? [
+              {name:'Groq LLM',ok:health.groq,note:'llama-3.3-70b-versatile (free)'},
+              {name:'Qdrant',ok:health.qdrant,note:'Vector database'},
+              {name:'PostgreSQL',ok:health.postgres,note:'Ops database'},
+              {name:'Redis',ok:health.redis,note:'5-tier cache'},
+            ].map(s => React.createElement('div', { key:s.name, className:'health-row' },
+              React.createElement('div', { className:`health-dot ${s.ok?'health-ok':'health-bad'}` }),
+              React.createElement('div', { style:{flex:1} }, s.name),
+              React.createElement('div', { style:{fontSize:11,color:'var(--muted)'} }, s.note),
+              React.createElement('div', { style:{fontSize:10,color:s.ok?'var(--green)':'var(--red)',fontFamily:'JetBrains Mono'} }, s.ok?'online':'offline'),
+            ))
+          : React.createElement('div', { style:{color:'var(--red)',fontSize:12} }, 'Backend offline — run: uvicorn app.main:app --reload')
+    )
+  );
+}
+
+function IngestPage() {
+  const [texts, setTexts] = useState('');
+  const [source, setSource] = useState('custom');
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const handle = async () => {
+    setLoading(true);
+    try {
+      const r = await apiIngest(texts, source);
+      setResult({ ok:true, msg:`✓ ${r.ingested} documents ingested successfully!` });
+      setTexts('');
+    } catch(e) {
+      setResult({ ok:false, msg:`Error: ${e.message}` });
+    }
+    setLoading(false);
+  };
+  return React.createElement('div', { className: 'page' },
+    React.createElement('div', { className:'page-title' }, 'Ingest Documents'),
+    React.createElement('div', { className:'page-sub' }, 'Add documents to Qdrant vector store'),
+    React.createElement('div', { className:'card' },
+      React.createElement('div', { className:'card-title' }, 'Documents (one line = one document)'),
+      React.createElement('textarea', {
+        value:texts, onChange:e=>setTexts(e.target.value),
+        placeholder:'Paste your K8s runbooks or documentation here...',
+        style:{minHeight:160,marginBottom:12,fontFamily:'JetBrains Mono',fontSize:11,lineHeight:1.6},
+      }),
+      React.createElement('div', { style:{display:'flex',gap:8,alignItems:'center'} },
+        React.createElement('input', { value:source, onChange:e=>setSource(e.target.value), placeholder:'Source name', style:{width:160} }),
+        React.createElement('button', { className:'btn btn-primary', onClick:handle, disabled:!texts.trim()||loading },
+          loading ? 'Ingesting...' : '⬆ Ingest to Qdrant'
+        ),
+      ),
+      result && React.createElement('div', {
+        style:{marginTop:12,padding:'10px 14px',borderRadius:8,fontSize:12,
+          background:result.ok?'rgba(61,232,122,.08)':'rgba(248,113,113,.08)',
+          color:result.ok?'var(--green)':'var(--red)',
+          border:`1px solid ${result.ok?'rgba(61,232,122,.2)':'rgba(248,113,113,.2)'}`,
+        }
+      }, result.msg)
+    )
+  );
+}
+
+const MOCK_LOGS = [
+  {time:'14:22:01',tag:'rag',msg:'HyDE → hybrid retrieval → RRF → rerank → CRAG(0.84) → answer · 342ms'},
+  {time:'14:21:58',tag:'sql',msg:'Intent:sql → GenSQL → Validate → HITL approved → 23 rows · 890ms'},
+  {time:'14:21:44',tag:'sec',msg:'L1 ✓ L4b ✓ L6 ✓ L7a PII:0 found ✓ sanitized'},
+  {time:'14:21:39',tag:'ok', msg:'Cache HIT: embedding TTL-7d + answer TTL-1h · 12ms'},
+  {time:'14:21:31',tag:'rag',msg:'CRAG 0.61 → Tavily web fallback → merged → Self-RAG(0.91) ✓'},
+  {time:'14:21:20',tag:'warn',msg:'Self-RAG 0.72 < 0.8 threshold → regen attempt 1 → 0.89 ✓'},
+];
+
+function OverviewPage() {
+  const [metrics, setMetrics] = useState(null);
+  const [health, setHealth] = useState(null);
+  useEffect(() => {
+    apiMetrics().then(m => m && setMetrics(m));
+    apiHealth().then(h => h && setHealth(h));
+  }, []);
+  const m = metrics || {total_queries:0,cache_hit_rate:0,avg_latency_ms:0,guardrail_blocks:0};
+  return React.createElement('div', { style:{height:'100%',overflowY:'auto'} },
+    React.createElement('div', { className:'metric-grid' },
+      [
+        {label:'Total Queries',val:m.total_queries||'–',color:'var(--blue)',accent:'var(--blue)'},
+        {label:'Avg Latency',val:m.avg_latency_ms?`${m.avg_latency_ms}ms`:'–',color:'var(--green)',accent:'var(--green)'},
+        {label:'Cache Hit Rate',val:m.cache_hit_rate?`${m.cache_hit_rate}%`:'–',color:'var(--teal)',accent:'var(--teal)'},
+        {label:'Blocks',val:m.guardrail_blocks||0,color:'var(--orange)',accent:'var(--orange)'},
+      ].map(c => React.createElement('div', { key:c.label, className:'metric-card' },
+        React.createElement('div', { className:'metric-accent', style:{background:c.accent,opacity:.4} }),
+        React.createElement('div', { className:'metric-label' }, c.label),
+        React.createElement('div', { className:'metric-val', style:{color:c.color} }, c.val),
+      ))
+    ),
+    React.createElement('div', { style:{display:'grid',gridTemplateColumns:'2fr 1fr',gap:16,padding:'0 20px 20px'} },
+      React.createElement('div', { className:'card' },
+        React.createElement('div', { className:'card-title' }, 'Live Request Log'),
+        MOCK_LOGS.map((l,i) => React.createElement('div', { key:i, className:'log-entry' },
+          React.createElement('span', { className:'log-time' }, l.time),
+          React.createElement('span', { className:`log-tag tag-${l.tag}` }, l.tag.toUpperCase()),
+          React.createElement('span', { className:'log-msg' }, l.msg),
+        ))
+      ),
+      React.createElement('div', null,
+        React.createElement('div', { className:'card' },
+          React.createElement('div', { className:'card-title' }, 'Services'),
+          health ? [
+            {name:'Groq',ok:health.groq},
+            {name:'Qdrant',ok:health.qdrant},
+            {name:'Postgres',ok:health.postgres},
+            {name:'Redis',ok:health.redis},
+          ].map(s => React.createElement('div', { key:s.name, className:'health-row' },
+            React.createElement('div', { className:`health-dot ${s.ok?'health-ok':'health-bad'}` }),
+            React.createElement('span', { style:{flex:1,fontSize:12} }, s.name),
+            React.createElement('span', { style:{fontSize:10,color:s.ok?'var(--green)':'var(--red)',fontFamily:'JetBrains Mono'} }, s.ok?'online':'offline'),
+          )) : React.createElement('div', { style:{fontSize:11,color:'var(--muted)'} }, 'Checking...')
+        )
+      )
+    )
+  );
+}
+
+const NAV_ITEMS = [
+  {id:'overview',label:'Overview'},
+  {id:'chat',label:'Query Interface'},
+  {id:'pipeline',label:'Pipeline'},
+  {id:'security',label:'Guardrails'},
+  {id:'cache',label:'Cache'},
+  {id:'metrics',label:'Analytics'},
+  {id:'ingest',label:'Ingest Docs'},
+  {id:'health',label:'Health'},
+];
+
+function App() {
+  const [page, setPage] = useState('overview');
+  const PAGE_MAP = {
+    overview: React.createElement(OverviewPage),
+    chat: React.createElement(ChatPage),
+    pipeline: React.createElement(PipelinePage),
+    security: React.createElement(SecurityPage),
+    cache: React.createElement(CachePage),
+    metrics: React.createElement(MetricsPage),
+    ingest: React.createElement(IngestPage),
+    health: React.createElement(HealthPage),
+  };
+  return React.createElement('div', { id:'root' },
+    React.createElement('div', { className:'topbar' },
+      React.createElement('div', { className:'logo-mark' }, '⬡'),
+      React.createElement('div', null,
+        React.createElement('div', { className:'logo-text' }, 'Enterprise RAG'),
+        React.createElement('div', { className:'logo-sub' }, 'Kubernetes SRE Assistant'),
+      ),
+      React.createElement('div', { className:'topbar-spacer' }),
+      React.createElement('div', { className:'status-chip' },
+        React.createElement('div', { className:'pulse' }), 'Live'
+      ),
+      React.createElement('div', { className:'model-chip' }, 'groq/llama-3.3-70b'),
+      React.createElement('div', { className:'free-badge' }, '100% Free'),
+    ),
+    React.createElement('div', { className:'main-layout' },
+      React.createElement('div', { className:'sidebar' },
+        React.createElement('div', { className:'nav-group' },
+          React.createElement('div', { className:'nav-group-label' }, 'Navigation'),
+          NAV_ITEMS.map(item =>
+            React.createElement('div', {
+              key: item.id,
+              className: `nav-item${page===item.id?' active':''}`,
+              onClick: () => setPage(item.id),
+            }, item.label)
+          )
+        )
+      ),
+      React.createElement('div', { className:'content-area' },
+        PAGE_MAP[page] || null
+      )
+    )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script>
+</body>
+</html>
